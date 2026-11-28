@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
-import { useAutoEvaluation, type AutoEvaluationResult } from './useAutoEvaluation'
+import { evaluateEssay, type EvaluationResult } from '../services/textAnalysis'
 import { buildCorrectionResult, type CorrectionResult } from '../services/correctionService'
 
 interface UseDebouncedCorrectionOptions {
@@ -21,43 +21,57 @@ interface UseDebouncedCorrectionReturn {
 }
 
 /**
- * Hook que aplica debounce à autoavaliação para modo "Correção em Tempo Real"
- * Evita reanálises excessivas enquanto o aluno digita
+ * Hook que aplica debounce à autoavaliação para modo "Correção em Tempo Real".
+ * A avaliação pura só é executada quando o timer expira — não calcula a cada render.
  */
 export function useDebouncedCorrection(
   text: string,
   themeKeywords: string[],
-  options: UseDebouncedCorrectionOptions = {}
+  options: UseDebouncedCorrectionOptions = {},
+  equivalences: string[] = []
 ): UseDebouncedCorrectionReturn {
   const { delay = 600, minChars = 20 } = options
 
-  // Avaliação base sem debounce (sempre atualizada)
-  const evalResult = useAutoEvaluation(text, themeKeywords)
-
-  // Estado debounced
-  const [debouncedEval, setDebouncedEval] = useState<AutoEvaluationResult | null>(null)
+  // Estado debounced — a avaliação NÃO roda a cada render
+  const [debouncedEval, setDebouncedEval] = useState<EvaluationResult | null>(null)
   const [isAnalyzing, setIsAnalyzing] = useState(false)
   const [analyzedText, setAnalyzedText] = useState('')
 
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const lastAnalyzedRef = useRef('')
 
+  // Refs para capturar valores atuais sem criar dependências no effect
+  const textRef = useRef(text)
+  const keywordsRef = useRef(themeKeywords)
+  const equivalencesRef = useRef(equivalences)
+  textRef.current = text
+  keywordsRef.current = themeKeywords
+  equivalencesRef.current = equivalences
+
+  const runEvaluation = useCallback((currentText: string) => {
+    if (currentText.trim().length < minChars) {
+      setDebouncedEval(null)
+      setAnalyzedText('')
+      lastAnalyzedRef.current = ''
+      setIsAnalyzing(false)
+      return
+    }
+
+    // Avaliação pura executada SOMENTE aqui, dentro do timer ou forceAnalyze
+    const result = evaluateEssay(currentText, keywordsRef.current, equivalencesRef.current)
+    setDebouncedEval(result)
+    setAnalyzedText(currentText)
+    lastAnalyzedRef.current = currentText
+    setIsAnalyzing(false)
+  }, [minChars])
+
   const forceAnalyze = useCallback(() => {
     if (timerRef.current) {
       clearTimeout(timerRef.current)
       timerRef.current = null
     }
-    if (text.trim().length >= minChars) {
-      setDebouncedEval(evalResult)
-      setAnalyzedText(text)
-      lastAnalyzedRef.current = text
-    } else {
-      setDebouncedEval(null)
-      setAnalyzedText('')
-      lastAnalyzedRef.current = ''
-    }
-    setIsAnalyzing(false)
-  }, [text, evalResult, minChars])
+    runEvaluation(textRef.current)
+  }, [runEvaluation])
 
   useEffect(() => {
     // Limpa timer anterior
@@ -65,7 +79,7 @@ export function useDebouncedCorrection(
       clearTimeout(timerRef.current)
     }
 
-    // Se texto muito curto, limpa resultado
+    // Se texto muito curto, limpa resultado imediatamente
     if (text.trim().length < minChars) {
       setDebouncedEval(null)
       setAnalyzedText('')
@@ -73,15 +87,12 @@ export function useDebouncedCorrection(
       return
     }
 
-    // Marca como analisando
+    // Marca como analisando (feedback visual para o usuário)
     setIsAnalyzing(true)
 
-    // Agenda nova análise com debounce
+    // Agenda nova análise COM DEBOUNCE — a função pura só roda quando o timer expirar
     timerRef.current = setTimeout(() => {
-      setDebouncedEval(evalResult)
-      setAnalyzedText(text)
-      lastAnalyzedRef.current = text
-      setIsAnalyzing(false)
+      runEvaluation(text)
     }, delay)
 
     return () => {
@@ -89,7 +100,7 @@ export function useDebouncedCorrection(
         clearTimeout(timerRef.current)
       }
     }
-  }, [text, evalResult, delay, minChars])
+  }, [text, themeKeywords, equivalences, delay, minChars, runEvaluation])
 
   const correction = debouncedEval ? buildCorrectionResult(debouncedEval) : null
 

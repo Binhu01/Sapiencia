@@ -1,10 +1,13 @@
 /**
  * Serviço centralizado de correção de redação
- * Reutiliza a lógica do useAutoEvaluation mas organiza os feedbacks por categoria
+ * Reutiliza a lógica do textAnalysis mas organiza os feedbacks por categoria
  * para exibição no modo "Correção Final"
  */
 
-import type { AutoEvaluationResult, CompetencyFeedback } from '../hooks/useAutoEvaluation'
+import type { EvaluationResult, CompetencyFeedback } from './textAnalysis'
+
+// Re-export para compatibilidade retroativa
+export type { EvaluationResult as AutoEvaluationResult } from './textAnalysis'
 
 export type CorrectionCategory = 'ortografia' | 'estrutura' | 'argumentacao' | 'coesao' | 'proposta'
 
@@ -33,10 +36,9 @@ const CATEGORY_MAP: Record<CorrectionCategory, { keys: ('c1' | 'c2' | 'c3' | 'c4
   proposta: { keys: ['c5'], label: 'Proposta de Intervenção', icon: '🎯' },
 }
 
-export function buildCorrectionResult(evalResult: AutoEvaluationResult): CorrectionResult {
+export function buildCorrectionResult(evalResult: EvaluationResult): CorrectionResult {
   const categories: CategoryFeedback[] = (Object.entries(CATEGORY_MAP) as [CorrectionCategory, typeof CATEGORY_MAP[CorrectionCategory]][]).map(
     ([category, config]) => {
-      // Aggregate scores and tips from mapped competencies
       let score = 0
       const tips: string[] = []
       let worstLevel: CompetencyFeedback['level'] = 'excellent'
@@ -46,7 +48,6 @@ export function buildCorrectionResult(evalResult: AutoEvaluationResult): Correct
         const feedback = evalResult[key]
         score += feedback.score
         tips.push(...feedback.tips)
-        // Worst level wins
         if (levelOrder.indexOf(feedback.level) < levelOrder.indexOf(worstLevel)) {
           worstLevel = feedback.level
         }
@@ -81,13 +82,11 @@ export function buildCorrectionResult(evalResult: AutoEvaluationResult): Correct
 export function hasTextChangedSignificantly(oldText: string, newText: string): boolean {
   if (oldText === newText) return false
 
-  // Simple heuristic: if more than 10 chars differ or word count changed significantly
   const oldWords = oldText.trim().split(/\s+/).filter(Boolean).length
   const newWords = newText.trim().split(/\s+/).filter(Boolean).length
 
   if (Math.abs(oldWords - newWords) >= 3) return true
 
-  // Character-level diff approximation
   let diffs = 0
   const maxLen = Math.max(oldText.length, newText.length)
   for (let i = 0; i < maxLen; i++) {

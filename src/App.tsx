@@ -10,6 +10,7 @@ import Repertorio from './pages/Repertorio'
 import Modelos from './pages/Modelos'
 import Treino from './pages/Treino'
 import Historico from './pages/Historico'
+import { AuthButton } from './components/ui/AuthButton'
 
 type Page = 'inicio' | 'repertorio' | 'modelos' | 'treino' | 'historico'
 
@@ -79,7 +80,10 @@ export default function App() {
       <SilkShaderBackground />
 
       <div className="relative z-10 flex flex-col min-h-screen">
-        <Header />
+        <div className="flex items-center justify-between px-4 pt-2">
+          <Header />
+          <AuthButton />
+        </div>
         <Navigation currentPage={currentPage} onNavigate={navigateTo} />
 
         <main

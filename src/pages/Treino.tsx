@@ -5,6 +5,11 @@ import { useAutoEvaluation } from '../hooks/useAutoEvaluation'
 import { useDebouncedCorrection } from '../hooks/useDebouncedCorrection'
 import { buildCorrectionResult, hasTextChangedSignificantly, type CorrectionResult } from '../services/correctionService'
 import { saveTraining, type TrainingRecord } from '../services/storage'
+import { useAiCorrection } from '../features/ai-correction/hooks/useAiCorrection'
+import { AiCorrectionButton } from '../features/ai-correction/components/AiCorrectionButton'
+import { AiCorrectionReport } from '../features/ai-correction/components/AiCorrectionReport'
+import { CorrectionComparison } from '../features/ai-correction/components/CorrectionComparison'
+import { compareEvaluations } from '../features/ai-correction/services/aiCorrectionService'
 
 type CorrectionMode = 'realtime' | 'final'
 
@@ -61,23 +66,25 @@ export default function Treino() {
   // Save feedback
   const [saveMessage, setSaveMessage] = useState<string | null>(null)
 
-  // Auto-evaluation: extract keywords from theme title + contextualizacao + problematica
-  const themeKeywords = useMemo(() => {
-    const combined = `${selectedTheme.titulo} ${selectedTheme.contextualizacao} ${selectedTheme.problematica}`
-    const words = combined.toLowerCase()
-      .replace(/[^\w\sàáâãéèêíïóôõöúç]/g, ' ')
-      .split(/\s+/)
-      .filter(w => w.length > 3)
-    return [...new Set(words)]
-  }, [selectedTheme])
+  // Auto-evaluation: usa palavras-chave e equivalências estruturadas do tema
+  const themeKeywords = useMemo(() => selectedTheme.palavrasChave || [], [selectedTheme])
+  const themeEquivalences = useMemo(() => selectedTheme.equivalencias || [], [selectedTheme])
 
-  const autoEval = useAutoEvaluation(text, themeKeywords)
+  const autoEval = useAutoEvaluation(text, themeKeywords, themeEquivalences)
+
+  // AI Deep Evaluation
+  const aiCorrection = useAiCorrection()
+  const aiComparison = useMemo(() => {
+    if (!aiCorrection.result) return null
+    return compareEvaluations(autoEval, aiCorrection.result)
+  }, [aiCorrection.result, autoEval])
 
   // Debounced correction for real-time mode
   const { correction: realtimeCorrection, isAnalyzing } = useDebouncedCorrection(
     text,
     themeKeywords,
-    { delay: 600, minChars: 20 }
+    { delay: 600, minChars: 20 },
+    themeEquivalences
   )
 
   // Invalidate final correction when text changes significantly after finalization
@@ -652,6 +659,39 @@ export default function Treino() {
               </p>
             )}
           </div>
+        </section>
+      )}
+
+      {/* AI Deep Evaluation Section */}
+      {(correctionMode === 'realtime' || hasFinalizedCorrection) && text.trim().length > 0 && (
+        <section className="space-y-4">
+          <AiCorrectionButton
+            status={aiCorrection.status}
+            onEvaluate={() =>
+              aiCorrection.requestEvaluation(text, {
+                titulo: selectedTheme.titulo,
+                contextualizacao: selectedTheme.contextualizacao,
+                problematica: selectedTheme.problematica,
+              })
+            }
+            disabled={wordCount < 50}
+          />
+
+          {aiCorrection.error && (
+            <div className="bg-red-50 border border-red-200 rounded-xl p-4 text-center">
+              <p className="text-sm text-red-700 font-medium">❌ {aiCorrection.error}</p>
+              <button
+                onClick={aiCorrection.reset}
+                className="mt-2 text-xs text-red-600 underline hover:text-red-800"
+              >
+                Tentar novamente
+              </button>
+            </div>
+          )}
+
+          {aiCorrection.result && <AiCorrectionReport result={aiCorrection.result} />}
+
+          {aiComparison && <CorrectionComparison comparison={aiComparison} />}
         </section>
       )}
 
