@@ -128,7 +128,7 @@ export const REPERTORIOS: Repertorio[] = [
     tipo: 'Pensador',
     tipo_conteudo: 'pessoa',
     tags: ['Desigualdade', 'Globalização', 'Economia'],
-    imagem: '/authors/milton-santos.webp',
+    imagem: '/authors/milton-santos.jpg',
     explicacao: 'Santos distinguia três globalizações: a do mercado (que integra capitais), a da técnica (que conecta infraestruturas) e a da perversidade (que exclui bilhões de pessoas dos benefícios das duas primeiras). Para ele, o espaço geográfico brasileiro era simultaneamente integrado ao mundo financeiro e fragmentado internamente pela miséria.',
     comoUsar: 'Oferece vocabulário preciso para criticar a ideia de que conectividade equivale a desenvolvimento — regiões inteiras podem ter sinal 5G e ainda carecer de saneamento básico.',
   },
