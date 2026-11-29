@@ -73,9 +73,18 @@ export default function ResourceCard({ repertorio, isFavorite, onToggleFavorite 
       case 'filme':
         return (
           <div className="flex items-start gap-3 mb-3">
-            <div className="w-12 h-16 rounded bg-brand-purple/15 dark:bg-brand-lavender/20 flex items-center justify-center text-xl shrink-0">
-              🎬
-            </div>
+            {r.imagem ? (
+              <img
+                src={r.imagem}
+                alt={r.nome}
+                className="w-12 h-16 rounded object-cover shrink-0 border border-brand-lavender/30 dark:border-brand-purple/30"
+                loading="lazy"
+              />
+            ) : (
+              <div className="w-12 h-16 rounded bg-brand-purple/15 dark:bg-brand-lavender/20 flex items-center justify-center text-xl shrink-0">
+                🎬
+              </div>
+            )}
             <div className="flex-1 min-w-0">
               <h3 className="font-display text-base font-bold text-brand-purple-deep dark:text-brand-beige leading-snug">
                 {r.nome}
