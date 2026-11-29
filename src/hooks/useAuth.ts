@@ -47,17 +47,20 @@ export function useAuth(): AuthState {
 
   const signInWithGoogle = useCallback(async () => {
     if (!isSupabaseConfigured()) return
+    // Força redirecionamento explícito para o Sapiência (não depende do Site URL do Supabase)
+    const redirectUrl = `${window.location.protocol}//${window.location.host}`
     await supabase.auth.signInWithOAuth({
       provider: 'google',
-      options: { redirectTo: window.location.origin },
+      options: { redirectTo: redirectUrl },
     })
   }, [])
 
   const signInWithGithub = useCallback(async () => {
     if (!isSupabaseConfigured()) return
+    const redirectUrl = `${window.location.protocol}//${window.location.host}`
     await supabase.auth.signInWithOAuth({
       provider: 'github',
-      options: { redirectTo: window.location.origin },
+      options: { redirectTo: redirectUrl },
     })
   }, [])
 

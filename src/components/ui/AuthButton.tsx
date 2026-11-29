@@ -43,7 +43,7 @@ export function AuthButton() {
             {displayName.charAt(0).toUpperCase()}
           </div>
         )}
-        <span className="text-sm text-[#F5F0E6] hidden sm:block max-w-[120px] truncate">
+        <span className="text-sm text-[#F5F0E6] hidden sm:block">
           {displayName}
         </span>
       </button>
@@ -56,6 +56,20 @@ export function AuthButton() {
               <p className="text-xs text-[#F5F0E6]/60">Conectado como</p>
               <p className="text-sm text-[#F5F0E6] font-medium truncate">{user.email}</p>
             </div>
+            <div className="px-4 py-2.5 border-b border-white/10 flex items-center gap-2">
+              <span className="relative flex h-2 w-2">
+                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-green-400 opacity-75"></span>
+                <span className="relative inline-flex rounded-full h-2 w-2 bg-green-500"></span>
+              </span>
+              <p className="text-xs text-[#F5F0E6]/70">Redações salvas na nuvem</p>
+            </div>
+            <a
+              href="#historico"
+              onClick={() => setShowMenu(false)}
+              className="block w-full px-4 py-2.5 text-left text-sm text-[#F5F0E6]/80 hover:bg-white/5 hover:text-[#F5F0E6] transition-colors border-b border-white/10"
+            >
+              📝 Ver histórico de redações
+            </a>
             <button
               onClick={() => {
                 setShowMenu(false)

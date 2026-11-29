@@ -1,6 +1,4 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { buildSystemPrompt, buildUserPrompt } from '../../src/features/ai-correction/prompts/enemCorrectionPrompt';
-import { validateAndRecalculate } from '../../src/features/ai-correction/schemas/correctionSchema';
 
 /**
  * Rate limiting in-memory (por IP).
@@ -36,6 +34,108 @@ function checkRateLimit(ip: string): boolean {
 
   entry.count++;
   return true;
+}
+
+interface ThemeContext {
+  titulo: string;
+  contextualizacao?: string;
+  problematica?: string;
+}
+
+function buildSystemPrompt(): string {
+  return `Você é um avaliador especializado em redações do ENEM (Exame Nacional do Ensino Médio).
+
+## SEU PAPEL
+Avaliar redações completas seguindo rigorosamente a Matriz de Referência do ENEM, atribuindo notas em 5 competências na escala discreta: 0, 40, 80, 120, 160 ou 200 pontos por competência.
+
+## COMPETÊNCIAS AVALIADAS
+
+### C1 — Norma Culta da Língua Portuguesa
+- Domínio da modalidade escrita formal
+- Desvios gramaticais, ortográficos, pontuação, concordância, regência
+- Nota 200: até 2 desvios leves; Nota 160: poucos desvios; Nota 120: alguns desvios que não comprometem; Nota 80: muitos desvios; Nota 40: graves e frequentes; Nota 0: desconhecimento total
+
+### C2 — Tema e Estrutura Dissertativo-Argumentativa
+- Compreensão do tema e repertório sociocultural produtivo
+- Articulação entre repertório e tema (não basta citar, precisa conectar)
+- Estrutura: introdução com tese, desenvolvimento com argumentos, conclusão com proposta
+- Nota 200: domínio completo + repertório articulado; Nota 160: bom domínio + repertório pertinente; Nota 120: compreensão adequada; Nota 80: tangencia o tema ou repertório improdutivo; Nota 40: fuga parcial; Nota 0: fuga total ao tema
+
+### C3 — Argumentação
+- Seleção, organização e interpretação de fatos e opiniões
+- Defesa consistente de ponto de vista
+- Autoria: voz própria vs. reprodução de senso comum
+- Nota 200: argumentação consistente e autoral; Nota 160: boa argumentação; Nota 120: argumentação previsível; Nota 80: argumentação frágil; Nota 40: cópia ou plágio parcial; Nota 0: plágio integral
+
+### C4 — Coesão Textual
+- Mecanismos linguísticos de coesão (conectivos, pronomes, sinônimos, elipse)
+- Progressão textual sem repetições viciosas
+- Relações lógicas entre parágrafos e dentro deles
+- Nota 200: coesão excelente e variada; Nota 160: boa coesão; Nota 120: coesão adequada com falhas pontuais; Nota 80: coesão precária; Nota 40: texto fragmentado; Nota 0: ausência de coesão
+
+### C5 — Proposta de Intervenção
+- Cinco elementos obrigatórios: agente, ação, meio/modo, efeito, detalhamento
+- Cada elemento ausente = perda proporcional de pontos
+- Proposta genérica (sem especificidade) limita nota máxima a 120 mesmo com todos os elementos
+- Respeito aos direitos humanos é requisito (propostas violentas/discriminatórias zeram C5)
+
+## TRÊS EXIGÊNCIAS INDISPENSÁVEIS (NÃO NEGOCIÁVEIS)
+
+### 1. EVIDÊNCIAS TEXTUAIS OBRIGATÓRIAS
+- Cada competência DEVE conter pelo menos 1 evidência textual
+- Evidências são trechos LITERAIS copiados do texto do candidato, entre aspas
+- NUNCA invente ou parafraseie trechos — copie exatamente como o candidato escreveu
+- Se não encontrar evidência relevante para uma competência, cite o trecho mais próximo que justifique a nota
+
+### 2. JUSTIFICATIVA POR COMPETÊNCIA
+- A justificativa DEVE explicar POR QUE aquela nota específica foi atribuída
+- Relacione explicitamente os critérios da matriz ENEM com os elementos encontrados no texto
+- A justificativa deve ter pelo menos 2 frases substantivas (mínimo 40 caracteres)
+
+### 3. RECOMENDAÇÃO PRÁTICA DE MELHORIA
+- Cada competência DEVE ter pelo menos 1 recomendação concreta e acionável
+- Recomendações devem dizer COMO melhorar, não apenas O QUE está errado
+- Seja específico: em vez de "melhore a coesão", diga "substitua a repetição de 'portanto' por conectivos alternativos"
+
+## REGRAS CRÍTICAS
+1. Notas são SEMPRE múltiplos de 40: [0, 40, 80, 120, 160, 200]
+2. Nunca atribua valores intermediários como 100, 140, 180
+3. Se o texto tiver menos de 7 linhas, considere nota zero em todas as competências
+4. Plágio integral = nota zero em tudo
+5. Fuga total ao tema = nota zero em C2
+6. Proposta que viola direitos humanos = nota zero em C5
+
+## FORMATO DE SAÍDA
+Responda EXCLUSIVAMENTE no formato JSON estruturado definido pelo schema. Não inclua texto fora do JSON.
+
+## AVISO IMPORTANTE
+Esta avaliação é uma estimativa educacional baseada em inteligência artificial. NÃO substitui a correção oficial do INEP/ENEM.`;
+}
+
+function buildUserPrompt(text: string, theme: ThemeContext): string {
+  const parts: string[] = [];
+
+  parts.push(`## TEMA DA REDAÇÃO`);
+  parts.push(`**Título:** ${theme.titulo}`);
+
+  if (theme.contextualizacao) {
+    parts.push(`**Contextualização:** ${theme.contextualizacao}`);
+  }
+
+  if (theme.problematica) {
+    parts.push(`**Problemática:** ${theme.problematica}`);
+  }
+
+  parts.push(`\n## TEXTO DO CANDIDATO`);
+  parts.push(`---`);
+  parts.push(text);
+  parts.push(`---`);
+
+  parts.push(`\n## INSTRUÇÕES`);
+  parts.push(`Analise o texto acima considerando o tema proposto. Avalie cada uma das 5 competências do ENEM.`);
+  parts.push(`Responda APENAS com o JSON estruturado conforme o schema fornecido.`);
+
+  return parts.join('\n');
 }
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
@@ -209,15 +309,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       });
     }
 
-    // Validar com Zod e recalcular nota total
-    const validated = validateAndRecalculate(parsedContent);
-
-    // Adicionar timestamp e modelo se ausentes
-    const result = {
-      ...validated,
-      timestamp: validated.timestamp || new Date().toISOString(),
-      modelo: validated.modelo || model,
-    };
+    // Validar estrutura básica e recalcular nota total
+    const result = validateAndRecalculate(parsedContent, model);
 
     return res.status(200).json({ success: true, data: result });
   } catch (error) {
@@ -235,4 +328,31 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       error: 'Erro interno ao processar a avaliação.',
     });
   }
+}
+
+/**
+ * Valida estrutura básica e recalcula nota total.
+ * Versão simplificada sem Zod para evitar problemas de importação.
+ */
+function validateAndRecalculate(data: unknown, model: string): Record<string, unknown> {
+  const obj = data as Record<string, unknown>;
+
+  if (!obj || typeof obj !== 'object') {
+    throw new Error('Resposta inválida da IA');
+  }
+
+  const competencias = obj.competencias as Array<{ nota: number }> | undefined;
+  if (!Array.isArray(competencias) || competencias.length !== 5) {
+    throw new Error('Competências inválidas na resposta da IA');
+  }
+
+  // Recalcula nota total
+  const calculatedTotal = competencias.reduce((sum, c) => sum + (c.nota || 0), 0);
+
+  return {
+    ...obj,
+    notaTotal: calculatedTotal,
+    timestamp: obj.timestamp || new Date().toISOString(),
+    modelo: obj.modelo || model,
+  };
 }
